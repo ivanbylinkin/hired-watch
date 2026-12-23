@@ -1,0 +1,318 @@
+# Shared application environment. Web, worker, and the migration one-shot all
+# run the same image and need the same config, so it lives in one anchor and is
+# merged per-service via `<<: *jobwatch_env`. JOBWATCH_DISABLE_SCHEDULER is the
+# one var that MUST differ per service, so it is set per-service, not here.
+x-jobwatch-env: &jobwatch_env
+  SCORER_BACKEND: ${SCORER_BACKEND:-openrouter}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemma-4-26b-a4b-it}
+  SCORER_RESUME_MAX_CHARS: ${SCORER_RESUME_MAX_CHARS:-6000}
+  SCORER_DESC_MAX_CHARS: ${SCORER_DESC_MAX_CHARS:-8000}
+  SCORER_MAX_TOKENS: ${SCORER_MAX_TOKENS:-1500}
+  ANTHROPIC_SCORER_MODEL: ${ANTHROPIC_SCORER_MODEL:-claude-haiku-4-5}
+  CLAUDE_BIN: ${CLAUDE_BIN:-claude}
+  SHARED_KEY_RATE_LIMIT_PER_MIN: ${SHARED_KEY_RATE_LIMIT_PER_MIN:-20}
+  # NOT ":free" — RESUME_CONVERT_MODEL is both the primary resume-import model
+  # and its own credit-cap fallback (see DEFAULT_FALLBACK_MODEL in config.py).
+  # Must carry the real default, not an empty string: os.environ.get() only
+  # falls back to the code default when the key is fully ABSENT, so once
+  # Coolify injects this var (even blank) an empty default here would
+  # silently break resume import.
+  RESUME_CONVERT_MODEL: ${RESUME_CONVERT_MODEL:-meta-llama/llama-3.3-70b-instruct}
+  CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  NTFY_URL: ${NTFY_URL}
+  NTFY_TOKEN: ${NTFY_TOKEN:-}
+  NTFY_PUBLIC_URL: ${NTFY_PUBLIC_URL:-}
+  APP_BASE_URL: ${APP_BASE_URL:-}
+  # Shutdown mode and public source links — see README's variable table.
+  SUNSET_DATE: ${SUNSET_DATE:-}
+  SOURCE_URL: ${SOURCE_URL:-}
+  WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL}
+  WEBHOOK_TOKEN: ${WEBHOOK_TOKEN}
+  # Ops Bearer token for POST /poll; falls back to WEBHOOK_TOKEN (the invite
+  # code) when unset. Set this once so ops access stops reusing the invite code.
+  POLL_OPS_TOKEN: ${POLL_OPS_TOKEN:-}
+  RESEND_API_KEY: ${RESEND_API_KEY}
+  EMAIL_FROM: ${EMAIL_FROM}
+  EMAIL_DEBUG: ${EMAIL_DEBUG:-}
+  SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+  # Sentry error tracking. Empty DSN = disabled (sentry_sdk is safe to call
+  # uninitialized). ENVIRONMENT default mirrors config.py's own default
+  # ("development") — override to "production" for a real deploy so events
+  # are tagged correctly. RELEASE falls back to RENDER_GIT_COMMIT if unset.
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
+  SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+  # Fraction of error events actually sent — quota safety net against a
+  # crash-loop. 0.25 = 1 in 4 still gets through.
+  SENTRY_SAMPLE_RATE: ${SENTRY_SAMPLE_RATE:-0.25}
+  POLL_MINUTES: ${POLL_MINUTES:-120}
+  # Per-user dynamic cadence (domain/poll_schedule.py): target
+  # POLL_TARGET_JOBS_PER_DAY jobs/user/day, tapering between the floor/ceiling
+  # below. Must keep POLL_MINUTES <= 1440 / POLL_MAX_PER_DAY or the tick itself
+  # becomes the real cadence cap (app logs a startup error otherwise).
+  POLL_TARGET_JOBS_PER_DAY: ${POLL_TARGET_JOBS_PER_DAY:-600}
+  POLL_MIN_PER_DAY: ${POLL_MIN_PER_DAY:-2}
+  POLL_MAX_PER_DAY: ${POLL_MAX_PER_DAY:-8}
+  ENTITLEMENT_CACHE_TTL_SECONDS: ${ENTITLEMENT_CACHE_TTL_SECONDS:-900}
+  DIGEST_HOUR_UTC: ${DIGEST_HOUR_UTC:-13}
+  POLL_CONCURRENCY: ${POLL_CONCURRENCY:-10}
+  # Per-tier MONTHLY quotas (replaced the old *_DAILY_LIMIT caps). The tailor
+  # counter is shared by tailored resumes + cover letters. SCORE_DAILY_LIMIT is
+  # the one surviving daily safety cap, under the monthly score caps.
+  TAILOR_MONTHLY_BASIC: ${TAILOR_MONTHLY_BASIC:-10}
+  TAILOR_MONTHLY_PREMIUM: ${TAILOR_MONTHLY_PREMIUM:-150}
+  IMPROVE_MONTHLY_PREMIUM: ${IMPROVE_MONTHLY_PREMIUM:-100}
+  ONBOARD_MONTHLY: ${ONBOARD_MONTHLY:-30}
+  UPLOAD_MONTHLY: ${UPLOAD_MONTHLY:-30}
+  FREE_SCORE_MONTHLY: ${FREE_SCORE_MONTHLY:-250}
+  BASIC_SCORE_MONTHLY: ${BASIC_SCORE_MONTHLY:-2000}
+  PREMIUM_SCORE_MONTHLY: ${PREMIUM_SCORE_MONTHLY:-4000}
+  SCORE_DAILY_LIMIT: ${SCORE_DAILY_LIMIT:-3000}
+  JOBS_PER_POLL_CAP: ${JOBS_PER_POLL_CAP:-250}
+  ASSIST_MODEL: ${ASSIST_MODEL:-google/gemma-4-26b-a4b-it}
+  OPENROUTER_MANAGEMENT_KEY: ${OPENROUTER_MANAGEMENT_KEY:-}
+  # Split per-user monthly credit backstops (eval vs. extras). The legacy
+  # USER_MONTHLY_CREDIT_LIMIT is still read as the default for the premium/extras
+  # cap when USER_PREMIUM_CREDIT_LIMIT is unset.
+  USER_EVAL_CREDIT_LIMIT: ${USER_EVAL_CREDIT_LIMIT:-3.00}
+  USER_PREMIUM_CREDIT_LIMIT: ${USER_PREMIUM_CREDIT_LIMIT:-5.00}
+  # Legacy single cap — back-compat default for the two split vars above only
+  # (leave unset unless you specifically need the pre-split behavior).
+  USER_MONTHLY_CREDIT_LIMIT: ${USER_MONTHLY_CREDIT_LIMIT:-5.00}
+  FALLBACK_DAILY_LIMIT: ${FALLBACK_DAILY_LIMIT:-5}
+  # Shared-key fallback models. NOT ":free" — the ZDR account has no allowed
+  # provider for ":free" endpoints, so a ":free" fallback 402s instead of
+  # degrading. Use a paid, ZDR-verified model (see config.py DEFAULT_FALLBACK_MODEL).
+  SCORER_FALLBACK_MODEL: ${SCORER_FALLBACK_MODEL:-meta-llama/llama-3.3-70b-instruct}
+  TAILOR_FALLBACK_MODEL: ${TAILOR_FALLBACK_MODEL:-meta-llama/llama-3.3-70b-instruct}
+  ASSIST_FALLBACK_MODEL: ${ASSIST_FALLBACK_MODEL:-meta-llama/llama-3.3-70b-instruct}
+  REDIS_URL: ${REDIS_URL:-}
+  SCRAPE_CACHE_TTL_SECONDS: ${SCRAPE_CACHE_TTL_SECONDS:-86400}
+  SCRAPE_CONCURRENCY: ${SCRAPE_CONCURRENCY:-5}
+  SCRAPE_MAX_PAGES: ${SCRAPE_MAX_PAGES:-3}
+  SCRAPE_BREAKER_THRESHOLD: ${SCRAPE_BREAKER_THRESHOLD:-3}
+  SCRAPE_BREAKER_COOLDOWN_MIN: ${SCRAPE_BREAKER_COOLDOWN_MIN:-60}
+  JOBSPY_SITES: ${JOBSPY_SITES:-}
+  ADZUNA_APP_ID: ${ADZUNA_APP_ID:-}
+  ADZUNA_APP_KEY: ${ADZUNA_APP_KEY:-}
+  # code's real default is dynamic ("adzuna,jobspy" once both Adzuna keys are
+  # set, else "jobspy") — that auto-detection only works when this var is
+  # completely ABSENT from the environment. Coolify always injects listed
+  # vars (blank or not), so once it's in this UI the dynamic default no
+  # longer applies; "jobspy" here is the safe always-valid baseline. Set
+  # explicitly to "adzuna,jobspy" once Adzuna keys are configured, to enable
+  # the merge.
+  JOB_SOURCES: ${JOB_SOURCES:-jobspy}
+  OPENROUTER_CACHE_ENABLED: ${OPENROUTER_CACHE_ENABLED:-}
+  OPENROUTER_TIMEOUT_S: ${OPENROUTER_TIMEOUT_S:-80}
+  REQUEST_TIMEOUT_S: ${REQUEST_TIMEOUT_S:-92}
+  LOCATION_AUTOCOMPLETE: ${LOCATION_AUTOCOMPLETE:-true}
+  PHOTON_URL: ${PHOTON_URL:-https://photon.komoot.io/api/}
+  # Tailored-doc storage. "local" (default) keeps files on the jobwatch-data
+  # volume; "r2" makes Cloudflare R2 the source of truth so a host migration
+  # never strands them. The volume then only caches renders. When r2, the
+  # R2_* vars below are required (see scripts/migrate_docs_to_r2.py for the
+  # one-time backfill of existing files).
+  DOC_STORE_BACKEND: ${DOC_STORE_BACKEND:-local}
+  R2_BUCKET: ${R2_BUCKET:-}
+  R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:-}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+  R2_PREFIX: ${R2_PREFIX:-tailored/}
+  TAILOR_BACKEND: ${TAILOR_BACKEND:-anthropic}
+  # Code's real default depends on TAILOR_BACKEND (claude-opus-4-8 for
+  # anthropic, moonshotai/kimi-k2 for openrouter) — same "Coolify always
+  # injects the var" caveat as JOB_SOURCES above. This default matches the
+  # anthropic backend default; override explicitly if you switch
+  # TAILOR_BACKEND to openrouter.
+  TAILOR_MODEL: ${TAILOR_MODEL:-claude-opus-4-8}
+  # Database backend. SQLite is the default; set USE_LEGACY_DB=false AND
+  # DATABASE_URL (point it at the Coolify Postgres resource over the shared
+  # `coolify` network) to run on Postgres. Reversible — see infrastructure/db.py.
+  DATABASE_URL: ${DATABASE_URL:-}
+  USE_LEGACY_DB: ${USE_LEGACY_DB:-true}
+  # Postgres pool bounds, PER PROCESS — real cap is UVICORN_WORKERS x
+  # PG_POOL_MAX_SIZE (+ the worker's own pool); keep that under Postgres's
+  # max_connections (Coolify default 100).
+  PG_POOL_MIN_SIZE: ${PG_POOL_MIN_SIZE:-1}
+  PG_POOL_MAX_SIZE: ${PG_POOL_MAX_SIZE:-10}
+  # NOTE: JOBWATCH_DB and TAILOR_OUTPUT_DIR are deliberately NOT exposed here —
+  # both must stay under /data (the jobwatch-data volume mount below); pointing
+  # them elsewhere via Coolify's env UI would silently write outside the
+  # persisted volume and lose data on redeploy. Edit the volumes: section
+  # instead if you need a different layout.
+
+  # --------------------------------------------------------- launch / abuse
+  BETA_USER_CAP: ${BETA_USER_CAP:-0}
+  SIGNUP_MODE: ${SIGNUP_MODE:-invite}
+  SIGNUPS_PER_IP_PER_DAY: ${SIGNUPS_PER_IP_PER_DAY:-3}
+  EMAILS_PER_ADDRESS_PER_DAY: ${EMAILS_PER_ADDRESS_PER_DAY:-5}
+  TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+
+  # ------------------------------------------------------------- admin
+  ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+
+  # ------------------------------------------------------------- billing
+  # Empty STRIPE_SECRET_KEY = billing off entirely (BILLING_ENABLED derives
+  # from this) — every household deployment leaves this whole block blank.
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+  STRIPE_PRICE_ID_BASIC: ${STRIPE_PRICE_ID_BASIC:-}
+  STRIPE_PRICE_ID_PREMIUM: ${STRIPE_PRICE_ID_PREMIUM:-}
+  TRIAL_DAYS: ${TRIAL_DAYS:-7}
+  # Display-only price copy — keep in sync with the Stripe prices above by hand.
+  PLAN_PRICE_BASIC_DISPLAY: ${PLAN_PRICE_BASIC_DISPLAY:-$3}
+  PLAN_PRICE_PREMIUM_DISPLAY: ${PLAN_PRICE_PREMIUM_DISPLAY:-$9}
+  PLAN_PRICE_PERIOD: ${PLAN_PRICE_PERIOD:-month}
+  # Numeric (not display-string) monthly price per paid tier — feeds the
+  # admin panel's revenue/margin math. Same by-hand sync requirement.
+  PLAN_PRICE_BASIC: ${PLAN_PRICE_BASIC:-3}
+  PLAN_PRICE_PREMIUM: ${PLAN_PRICE_PREMIUM:-9}
+
+services:
+  jobwatch:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "8080"
+    # Cap memory so a poll-cycle spike (pandas/weasyprint) OOM-kills THIS
+    # container only — Coolify restarts it via restart: unless-stopped —
+    # instead of starving the host and the shared Traefik proxy (the 504
+    # cause). Tune to the host; 1.5g suits the mini server.
+    mem_limit: 1500m
+    mem_reservation: 512m
+    # Gate routing on /livez (process-up only, no db) — NOT /health. Gating on
+    # the db-write probe let a busy worker or a cold/contended Postgres mark the
+    # container unhealthy, dropping it from Traefik → app-wide 504s (the deploy-
+    # triggers/redeploy-fixes symptom). /health stays as a db-readiness monitor
+    # for uptime alerting. curl already ships in the image (Dockerfile).
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/livez"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    environment:
+      <<: *jobwatch_env
+      # Web NEVER runs the scheduler once the worker service is deployed — the
+      # worker is the sole poller. Hardcoded literal (not ${...}) so it does
+      # not depend on a Coolify global; the worker force-overrides this flag
+      # for itself (see jobwatch/worker.py), so it only ever silences web here.
+      JOBWATCH_DISABLE_SCHEDULER: "1"
+    volumes:
+      - jobwatch-data:/data
+    networks:
+      # ONLY the Coolify proxy network — do NOT also attach the compose
+      # `default` network. Traefik has no `traefik.docker.network` pin for this
+      # service, so a container on multiple networks makes Traefik's docker
+      # provider intermittently resolve the backend to an IP on a network the
+      # proxy is NOT attached to (the compose `<project>_default`, 172.21.x) →
+      # flapping Cloudflare-branded 504s that a redeploy only fixes by luck.
+      # Staying on `coolify` (plus the per-resource network Coolify auto-injects,
+      # which the proxy is also on) means every IP Traefik can pick is reachable.
+      - coolify
+
+  # Scheduler/poll worker — the second half of the web/worker split. Only
+  # deployed at the Postgres cutover (activate with COMPOSE_PROFILES=worker);
+  # while on SQLite it stays off so two processes never share one db file.
+  # Runs the same image, hardcodes the scheduler ON, and carries its own
+  # memory cap since the heavy poll work (scrape/score/render) lives here now.
+  worker:
+    build: .
+    restart: unless-stopped
+    profiles: ["worker"]
+    # Coolify aggregates the whole compose stack's health into one badge; a
+    # running container with no healthcheck (this one has none — no HTTP port)
+    # otherwise drags the resource to "unknown". Exclude it so the badge tracks
+    # the web service alone. (Coolify magic key, stripped before docker compose.)
+    exclude_from_hc: true
+    command: ["python", "-m", "jobwatch.worker"]
+    depends_on:
+      - jobwatch
+    # No HTTP server here — disable the image's Dockerfile HEALTHCHECK so this
+    # container isn't perpetually "unhealthy" probing a port it doesn't serve.
+    healthcheck:
+      disable: true
+    mem_limit: 1500m
+    mem_reservation: 512m
+    environment:
+      <<: *jobwatch_env
+      # Always scheduler-ON regardless of the global flag the web service reads.
+      JOBWATCH_DISABLE_SCHEDULER: ""
+    volumes:
+      - jobwatch-data:/data
+    networks:
+      - default
+      - coolify
+
+  # One-shot, self-verifying SQLite -> Postgres migration. Run on demand at
+  # cutover: COMPOSE_PROFILES=migrate docker compose up db-migrate
+  # Reads the live SQLite file and DATABASE_URL; copies + verifies every table
+  # and exits non-zero on any mismatch (see scripts/). The app keeps serving on
+  # SQLite throughout. The volume is mounted read-write (not :ro) because the
+  # live DB is WAL-mode and SQLite cannot open a WAL database on a read-only
+  # mount; the script enforces read-only itself via PRAGMA query_only.
+  db-migrate:
+    build: .
+    profiles: ["migrate"]
+    restart: "no"
+    # One-shot job, no healthcheck — exclude from Coolify's resource-health
+    # aggregation so it doesn't force the badge to "unknown". See worker above.
+    exclude_from_hc: true
+    command: ["python", "-m", "scripts.migrate_to_postgres"]
+    # One-shot, no HTTP server — disable the image's Dockerfile HEALTHCHECK.
+    healthcheck:
+      disable: true
+    environment:
+      <<: *jobwatch_env
+    volumes:
+      - jobwatch-data:/data
+    networks:
+      - default
+      - coolify
+
+  # Daily sync of /data/tailored (user-edited tailored docs — not
+  # regenerable from the db) to any rclone remote. UNAFFECTED by the Postgres
+  # move: these files live on the /data volume, not in the database, so the
+  # volume and this backup are still required. Opt-in via COMPOSE_PROFILES=backup.
+  # Configure the remote via rclone's env-var pattern (RCLONE_CONFIG_<REMOTE>_<KEY>):
+  #   RCLONE_CONFIG_BACKUP_TYPE=s3
+  #   RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID=... / ..._SECRET_ACCESS_KEY=...
+  #   RCLONE_CONFIG_BACKUP_ENDPOINT=...   (R2/B2/minio)
+  #   RCLONE_REMOTE=backup:my-bucket/jobwatch-tailored
+  #
+  # NOTE: litestream (continuous SQLite->S3 replication) was removed with the
+  # Postgres move — it only replicated the SQLite file. On Postgres, use the
+  # Coolify Postgres resource's built-in scheduled backups (pg_dump -> S3)
+  # instead.
+  rclone:
+    image: rclone/rclone:latest
+    restart: unless-stopped
+    profiles: ["backup"]
+    # Backup sidecar, no healthcheck — exclude from Coolify's resource-health
+    # aggregation so it doesn't force the badge to "unknown". See worker above.
+    exclude_from_hc: true
+    entrypoint: ["sh", "-c"]
+    # $$ = compose escape for a literal $, expanded by the container shell.
+    command: ['while true; do rclone sync /data/tailored "$$RCLONE_REMOTE"; sleep 86400; done']
+    environment:
+      - RCLONE_REMOTE=${RCLONE_REMOTE:-}
+      - RCLONE_CONFIG_BACKUP_TYPE=${RCLONE_CONFIG_BACKUP_TYPE:-}
+      - RCLONE_CONFIG_BACKUP_PROVIDER=${RCLONE_CONFIG_BACKUP_PROVIDER:-}
+      - RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID=${RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID:-}
+      - RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY=${RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY:-}
+      - RCLONE_CONFIG_BACKUP_ENDPOINT=${RCLONE_CONFIG_BACKUP_ENDPOINT:-}
+    volumes:
+      - jobwatch-data:/data:ro
+
+volumes:
+  jobwatch-data:
+
+networks:
+  # Coolify's shared network — required to resolve databases (Postgres, Redis)
+  # that run as separate Coolify services on the same host.
+  coolify:
+    external: true

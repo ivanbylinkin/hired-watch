@@ -1,0 +1,74 @@
+/* Root font-size is the single knob for typographic scaling. tailor_resume's
+   font-shrink rescue re-renders with an injected `html { font-size: Npt }`
+   override (see pandoc_renderer.render_pdf font_scale); every size below is in
+   rem so it tracks that one value. Do NOT hard-code pt font-sizes here. */
+html {
+  font-size: 8.4pt;
+}
+
+@page {
+  size: letter;
+  margin: 0.5in 0.6in;
+}
+
+body {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.26;
+  color: #1a1a1a;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+header#title-block-header { display: none; }
+
+h1 {
+  font-size: 1.905rem;
+  margin: 0 0 1pt 0;
+  letter-spacing: 0.5px;
+}
+
+/* contact line directly under the name */
+h1 + p {
+  margin: 0 0 6pt 0;
+  font-size: 1.012rem;
+  color: #444;
+}
+
+h2 {
+  font-size: 1.131rem;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  border-bottom: 1px solid #999;
+  padding-bottom: 2pt;
+  margin: 8pt 0 4pt 0;
+}
+
+h3 {
+  font-size: 1.095rem;
+  margin: 6pt 0 0 0;
+}
+
+h3 + p em {
+  font-style: normal;
+  font-size: 0.988rem;
+  color: #555;
+}
+
+h3 + p {
+  margin: 0 0 2pt 0;
+}
+
+p { margin: 1.5pt 0; }
+
+ul {
+  margin: 1.5pt 0 3pt 0;
+  padding-left: 13pt;
+}
+
+li {
+  margin-bottom: 1pt;
+}
+
+a { color: inherit; text-decoration: none; }

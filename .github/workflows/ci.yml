@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Throwaway Postgres so the both-backends repo tests + the migration test
+    # (tests/test_db_backends.py) actually run against Postgres in CI. Without
+    # TEST_DATABASE_URL those arms skip; the SQLite arm always runs.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: jobwatch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # Note: requirements.txt lists weasyprint, but nothing in jobwatch
+      # ever does `import weasyprint` in Python — it's only ever invoked as
+      # a subprocess CLI call (see jobwatch/infrastructure/pandoc_renderer.py),
+      # and the tests that exercise the tailoring flow monkeypatch that call
+      # out entirely (see tests/test_smoke_tailor.py). So the pip install
+      # below (a pure-Python wheel) is enough for CI; no system libs
+      # (libpango/libcairo) are needed since the CLI itself is never run.
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint import layers (import-linter)
+        run: lint-imports
+
+      - name: Run tests
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/jobwatch
+        run: pytest tests/ -q

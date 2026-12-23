@@ -1,0 +1,125 @@
+[project]
+name = "jobwatch"
+version = "0.1.0"
+requires-python = ">=3.13"
+
+# No [build-system] — this project isn't packaged/distributed, pyproject.toml
+# exists purely to host tool config (import-linter below). Point tools at it
+# directly (e.g. `lint-imports`), don't `pip install .`.
+
+# ---------------------------------------------------------------------------
+# import-linter: machine-enforced version of the dependency rule documented
+# in README.md's Architecture section and locked down informally (AST-based,
+# no import-linter dependency) by tests/test_architecture.py. Run via
+# `.venv/bin/lint-imports` or `make lint`.
+#
+# The rule being encoded:
+#   domain        <- nothing (stdlib + typing only)
+#   application   <- domain only
+#   infrastructure<- domain + container.config only
+#   presentation  <- application + domain + container (config AND wiring)
+#   container.wiring <- everything (it's the composition root)
+#
+# container can't be dropped into a single top-of-everything "layers" level
+# the way you'd first reach for: infrastructure legitimately imports
+# container.config (env-derived settings) and presentation legitimately
+# imports container.wiring (the use-case singletons routers resolve through
+# — see presentation/__init__.py's docstring for why that's a deliberate
+# exception rather than a smell). A plain `layers` contract only allows
+# lower layers to import layers *below* them, so putting container above
+# either of those layers would make those real, by-design imports fail.
+#
+# Instead: two `layers` contracts establish the two independent top-down
+# branches (presentation/application/domain, and infrastructure/domain),
+# neither one mentioning container at all — then three `forbidden`
+# contracts individually protect container.wiring from every layer that
+# must NOT reach the composition root (domain, application, and
+# infrastructure), while leaving container.config importable by whichever
+# layers need it (infrastructure and presentation both do). import-linter
+# has no "only X may import Y" contract type, so "only presentation/app.py
+# may import wiring" is expressed as its logical inverse: everyone else is
+# forbidden from importing it.
+#
+# Deliberately NOT encoded here: "presentation may not import infrastructure
+# directly." import-linter's `forbidden` contract walks *transitive* import
+# chains, and presentation legitimately imports container.wiring, which
+# legitimately imports every infrastructure adapter (that's wiring's whole
+# job as composition root) — so a naive forbidden contract for that rule
+# flags the intended presentation -> wiring -> infrastructure chain as a
+# violation. What actually matters is that no presentation module imports
+# jobwatch.infrastructure.* *directly*, which is a direct-import (non-
+# transitive) check — see tests/test_architecture.py's
+# test_presentation_imports_only_application_domain_container, which
+# enforces exactly that via AST rather than dependency-graph traversal.
+[tool.importlinter]
+root_package = "jobwatch"
+
+[[tool.importlinter.contracts]]
+name = "Contract 1 - layers: presentation -> application -> domain"
+type = "layers"
+layers = [
+    "jobwatch.presentation",
+    "jobwatch.application",
+    "jobwatch.domain",
+]
+# Encodes: application must not import presentation; domain must not import
+# application or presentation. (Downward imports - presentation -> application,
+# presentation -> domain, application -> domain - remain allowed, matching
+# the dependency rule.)
+
+[[tool.importlinter.contracts]]
+name = "Contract 2 - layers: infrastructure -> domain (independent branch)"
+type = "layers"
+layers = [
+    "jobwatch.infrastructure",
+    "jobwatch.domain",
+]
+# Encodes: domain must not import infrastructure. infrastructure is a
+# separate branch from contract 1 (it sits beside application/presentation,
+# not above or below them) since nothing requires infrastructure and
+# presentation/application to be ordered relative to each other - they're
+# forbidden from touching each other entirely, via contracts 3 and 6 below.
+
+[[tool.importlinter.contracts]]
+name = "Contract 3 - forbidden: application may not reach infrastructure/presentation/container"
+type = "forbidden"
+source_modules = ["jobwatch.application"]
+forbidden_modules = [
+    "jobwatch.infrastructure",
+    "jobwatch.presentation",
+    "jobwatch.container",
+]
+# application depends on domain (Protocols/entities/errors) only - it never
+# touches an adapter, a router, or the composition root directly. Forbidding
+# the whole jobwatch.container package (not just .wiring) also covers
+# container.config: application has no env-derived settings of its own to
+# read, so it shouldn't start acquiring any.
+
+[[tool.importlinter.contracts]]
+name = "Contract 4 - forbidden: domain may not reach application/infrastructure/presentation/container"
+type = "forbidden"
+source_modules = ["jobwatch.domain"]
+forbidden_modules = [
+    "jobwatch.application",
+    "jobwatch.infrastructure",
+    "jobwatch.presentation",
+    "jobwatch.container",
+]
+# domain is the innermost layer: Protocols, entities, values, errors. It
+# must never import anything else in jobwatch (stdlib + typing only) so
+# every outer layer can depend on it without fear of a cycle.
+
+[[tool.importlinter.contracts]]
+name = "Contract 5 - forbidden: infrastructure may not reach presentation/application/container.wiring"
+type = "forbidden"
+source_modules = ["jobwatch.infrastructure"]
+forbidden_modules = [
+    "jobwatch.presentation",
+    "jobwatch.application",
+    "jobwatch.container.wiring",
+]
+# infrastructure adapters implement domain Protocols and read settings from
+# container.config (allowed - deliberately NOT listed here) but must never
+# import container.wiring (that would invert the dependency direction:
+# wiring composes infrastructure, not the reverse), nor reach up into
+# application or presentation.
